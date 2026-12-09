@@ -1,0 +1,88 @@
+{{define "title"}}Productos - Tienda Go{{end}}
+
+{{define "content"}}
+<h1 class="text-2xl font-bold mb-4">Catálogo de Productos</h1>
+
+<form method="GET" action="/products" class="bg-white border rounded-lg p-4 mb-6 flex flex-wrap gap-3 items-end">
+  <div class="flex-1 min-w-[200px]">
+    <label for="search" class="block text-xs font-medium text-gray-600 mb-1">Buscar</label>
+    <input id="search" type="text" name="search" value="{{.Search}}" placeholder="Nombre o descripción..." class="w-full border rounded px-3 py-2 text-sm">
+  </div>
+  <div class="w-48">
+    <label for="category_id" class="block text-xs font-medium text-gray-600 mb-1">Categoría</label>
+    <select id="category_id" name="category_id" class="w-full border rounded px-3 py-2 text-sm bg-white">
+      <option value="">Todas</option>
+      {{range .Categories}}
+      <option value="{{.ID}}" {{if eq .ID $.SelectedCategoryID}}selected{{end}}>{{.Nombre}}</option>
+      {{end}}
+    </select>
+  </div>
+  <button type="submit" class="bg-gray-800 text-white text-sm px-4 py-2 rounded hover:bg-gray-900">Filtrar</button>
+  <a href="/products" class="text-sm text-gray-600 hover:underline py-2 px-2">Limpiar</a>
+</form>
+
+<section id="admin-new-product" class="hidden bg-white border border-blue-200 rounded-lg p-4 mb-6">
+  <h2 class="text-lg font-semibold mb-3">Nuevo producto (Admin)</h2>
+  <form id="admin-product-form" onsubmit="createProduct(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Categoría</label>
+      <select name="category_id" required class="w-full border rounded px-3 py-2 text-sm bg-white">
+        {{range .Categories}}
+        <option value="{{.ID}}">{{.Nombre}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Nombre</label>
+      <input type="text" name="name" required class="w-full border rounded px-3 py-2 text-sm">
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Precio</label>
+      <input type="number" name="price" step="0.01" min="0.01" required class="w-full border rounded px-3 py-2 text-sm">
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-gray-600 mb-1">Stock</label>
+      <input type="number" name="stock" min="0" required class="w-full border rounded px-3 py-2 text-sm">
+    </div>
+    <div class="sm:col-span-2">
+      <label class="block text-xs font-medium text-gray-600 mb-1">Descripción</label>
+      <input type="text" name="description" class="w-full border rounded px-3 py-2 text-sm">
+    </div>
+    <div class="sm:col-span-2">
+      <label class="block text-xs font-medium text-gray-600 mb-1">URL de imagen (opcional)</label>
+      <input type="text" name="image_url" class="w-full border rounded px-3 py-2 text-sm">
+    </div>
+    <div class="sm:col-span-2">
+      <button type="submit" class="bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700">Crear producto</button>
+    </div>
+  </form>
+</section>
+
+{{if .Products}}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  {{range .Products}}
+  <div class="bg-white border rounded-lg p-4 flex flex-col justify-between">
+    <div>
+      <span class="text-xs text-gray-500">{{.NombreCategoria}}</span>
+      <h2 class="font-semibold text-lg mt-1">
+        <a href="/products/{{.ID}}" class="hover:text-blue-600">{{.Nombre}}</a>
+      </h2>
+      <p class="text-sm text-gray-600 mt-1">{{.Descripcion}}</p>
+    </div>
+    <div class="mt-4">
+      <div class="flex items-center justify-between mb-3">
+        <span class="font-bold text-gray-900">${{printf "%.2f" .Precio}}</span>
+        <span class="text-xs text-gray-500">Stock: {{.Stock}}</span>
+      </div>
+      <div class="flex gap-2">
+        <a href="/products/{{.ID}}" class="flex-1 text-center border text-sm px-3 py-1.5 rounded hover:bg-gray-50">Detalle</a>
+        <button type="button" onclick="addToCart({{.ID}}, 1)" class="flex-1 bg-blue-600 text-white text-sm px-3 py-1.5 rounded hover:bg-blue-700">Agregar</button>
+      </div>
+    </div>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<p class="text-gray-600">No se encontraron productos.</p>
+{{end}}
+{{end}}

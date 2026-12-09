@@ -1,0 +1,41 @@
+{{define "title"}}Inicio - Tienda Go{{end}}
+
+{{define "content"}}
+<section class="bg-white border rounded-lg p-6 mb-6">
+  <h1 class="text-2xl font-bold mb-2">Bienvenido a Tienda Go</h1>
+  <p class="text-gray-600 mb-4">Encuentra equipos, periféricos y accesorios tecnológicos con envío directo.</p>
+  <a href="/products" class="inline-block bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700">
+    Ver catálogo completo
+  </a>
+</section>
+
+<section>
+  <h2 class="text-xl font-semibold mb-4">Productos destacados</h2>
+  {{if .Products}}
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    {{range .Products}}
+    <div class="bg-white border rounded-lg p-4 flex flex-col justify-between">
+      <div>
+        <span class="text-xs text-gray-500">{{.NombreCategoria}}</span>
+        <h3 class="font-semibold text-lg mt-1">
+          <a href="/products/{{.ID}}" class="hover:text-blue-600">{{.Nombre}}</a>
+        </h3>
+        <p class="text-sm text-gray-600 mt-1">{{.Descripcion}}</p>
+      </div>
+      <div class="mt-4 flex items-center justify-between">
+        <div>
+          <span class="font-bold text-gray-900">${{printf "%.2f" .Precio}}</span>
+          <span class="text-xs text-gray-500 ml-1">Stock: {{.Stock}}</span>
+        </div>
+        <button type="button" onclick="addToCart({{.ID}}, 1)" class="bg-blue-600 text-white text-sm px-3 py-1.5 rounded hover:bg-blue-700">
+          Agregar
+        </button>
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="text-gray-600">No hay productos disponibles por el momento.</p>
+  {{end}}
+</section>
+{{end}}

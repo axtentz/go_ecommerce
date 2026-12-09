@@ -1,0 +1,39 @@
+{{define "base"}}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{block "title" .}}Tienda Go{{end}}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <header class="bg-white border-b">
+    <nav class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <a href="/" class="font-bold text-lg text-blue-600">Tienda Go</a>
+        <a href="/" class="text-sm text-gray-700 hover:text-blue-600">Inicio</a>
+        <a href="/products" class="text-sm text-gray-700 hover:text-blue-600">Productos</a>
+        <a href="/cart" class="text-sm text-gray-700 hover:text-blue-600">Carrito</a>
+      </div>
+      <div class="flex items-center gap-3">
+        <div id="nav-guest" class="flex items-center gap-3">
+          <a href="/login" class="text-sm text-gray-700 hover:text-blue-600">Login</a>
+          <a href="/register" class="text-sm bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">Registro</a>
+        </div>
+        <span id="nav-user" class="hidden text-sm font-medium text-gray-800"></span>
+        <button id="btn-logout" type="button" class="hidden text-sm text-red-600 hover:underline">Salir</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="max-w-5xl w-full mx-auto px-4 py-6 flex-1">
+    {{block "content" .}}{{end}}
+  </main>
+
+  <script src="/static/js/auth.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
+{{end}}
