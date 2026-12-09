@@ -63,6 +63,11 @@
   {{range .Products}}
   <div class="bg-white border rounded-lg p-4 flex flex-col justify-between">
     <div>
+      {{if .ImagenURL}}
+      <a href="/products/{{.ID}}" class="block mb-3 overflow-hidden rounded-md bg-gray-100">
+        <img src="{{.ImagenURL}}" alt="{{.Nombre}}" class="w-full h-44 object-cover hover:scale-105 transition-transform duration-200">
+      </a>
+      {{end}}
       <span class="text-xs text-gray-500">{{.NombreCategoria}}</span>
       <h2 class="font-semibold text-lg mt-1">
         <a href="/products/{{.ID}}" class="hover:text-blue-600">{{.Nombre}}</a>
