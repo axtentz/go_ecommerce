@@ -10,9 +10,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/axtentz/go_ecommerce/internal/admin"
 	"github.com/axtentz/go_ecommerce/internal/auth"
 	"github.com/axtentz/go_ecommerce/internal/cart"
 	"github.com/axtentz/go_ecommerce/internal/orders"
+	"github.com/axtentz/go_ecommerce/internal/payments"
 	"github.com/axtentz/go_ecommerce/internal/products"
 	"github.com/axtentz/go_ecommerce/pkg/config"
 	"github.com/axtentz/go_ecommerce/pkg/database"
@@ -53,6 +55,16 @@ func main() {
 	servicioOrdenes := orders.NuevoServicio(repoOrdenes)
 	handlerOrdenes := orders.NuevoHandler(servicioOrdenes)
 
+	repoPagos := payments.NuevoRepositorio(bd)
+	pasarelaTarjeta := &payments.PasarelaTarjeta{SecretoWebhook: cfg.SecretoWebhook}
+	pasarelaTransferencia := &payments.PasarelaTransferencia{}
+	servicioPagos := payments.NuevoServicio(repoPagos, cfg.SecretoWebhook, pasarelaTarjeta, pasarelaTransferencia)
+	handlerPagos := payments.NuevoHandler(servicioPagos)
+
+	repoAdmin := admin.NuevoRepositorio(bd)
+	servicioAdmin := admin.NuevoServicio(repoAdmin)
+	handlerAdmin := admin.NuevoHandler(servicioAdmin)
+
 	ctx := context.Background()
 	if err := servicioAuth.AsegurarAdmin(ctx, "Administrador", cfg.CorreoAdmin, cfg.ClaveAdmin); err != nil {
 		log.Fatalf("error creando admin inicial: %v", err)
@@ -61,18 +73,29 @@ func main() {
 		log.Printf("aviso cargando catálogo inicial: %v", err)
 	}
 
-	web, err := nuevoControladorWeb(repoProductos, cfg.CarpetaPlantillas)
+	web, err := nuevoControladorWeb(servicioProductos, cfg.CarpetaPlantillas)
 	if err != nil {
 		log.Fatalf("error cargando plantillas web: %v", err)
 	}
 
 	r := chi.NewRouter()
+	r.Use(middleware.RecuperarPanico)
 	r.Use(middleware.RegistroPeticiones)
 	r.Use(middleware.CORS)
 	r.Use(middleware.LimitePeticiones(120))
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		utils.EscribirJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		if err := bd.PingContext(r.Context()); err != nil {
+			utils.EscribirJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"status":   "error",
+				"database": "unavailable",
+			})
+			return
+		}
+		utils.EscribirJSON(w, http.StatusOK, map[string]string{
+			"status":   "ok",
+			"database": "ok",
+		})
 	})
 
 	archivosEstaticos := http.FileServer(http.Dir(cfg.CarpetaEstaticos))
@@ -84,6 +107,7 @@ func main() {
 	r.Get("/cart", web.Carrito)
 	r.Get("/login", web.Login)
 	r.Get("/register", web.Registro)
+	r.Get("/admin", web.Admin)
 
 	mwAuth := middleware.RequiereAuth(cfg.SecretoJWT, cfg.EmisorJWT, cfg.AudienciaJWT)
 
@@ -94,6 +118,8 @@ func main() {
 		handlerProductos.RegistrarRutas(api, mwAuth, middleware.RequiereAdmin)
 		handlerCarrito.RegistrarRutas(api, mwAuth)
 		handlerOrdenes.RegistrarRutas(api, mwAuth, middleware.RequiereAdmin)
+		handlerPagos.RegistrarRutas(api, mwAuth, middleware.RequiereAdmin)
+		handlerAdmin.RegistrarRutas(api, mwAuth, middleware.RequiereAdmin)
 	})
 
 	servidor := &http.Server{

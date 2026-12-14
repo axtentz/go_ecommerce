@@ -1,0 +1,242 @@
+{{define "title"}}Panel Admin - Tienda Go{{end}}
+
+{{define "content"}}
+<div class="flex flex-wrap items-center justify-between gap-2 mb-6">
+  <h1 class="text-2xl font-bold">Panel de Administración</h1>
+  <button type="button" onclick="loadAdminPanel()" class="text-sm bg-gray-800 text-white px-3 py-1.5 rounded hover:bg-gray-900">
+    Actualizar
+  </button>
+</div>
+
+<div id="admin-guard" class="hidden bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mb-6 text-sm">
+  Acceso restringido: debes iniciar sesión con una cuenta de administrador.
+</div>
+
+<div id="admin-content" class="space-y-8">
+  <section>
+    <h2 class="text-lg font-semibold mb-3">Resumen</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-white border rounded-lg p-4">
+        <p class="text-xs text-gray-500">Usuarios activos</p>
+        <p id="stat-users" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white border rounded-lg p-4">
+        <p class="text-xs text-gray-500">Productos activos</p>
+        <p id="stat-products" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white border rounded-lg p-4">
+        <p class="text-xs text-gray-500">Órdenes totales</p>
+        <p id="stat-orders" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white border rounded-lg p-4">
+        <p class="text-xs text-gray-500">Ingresos</p>
+        <p id="stat-revenue" class="text-2xl font-bold mt-1">-</p>
+      </div>
+      <div class="bg-white border rounded-lg p-4">
+        <p class="text-xs text-gray-500">Bajo stock</p>
+        <p id="stat-low-stock" class="text-2xl font-bold mt-1 text-amber-600">-</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white border rounded-lg p-4">
+    <h2 class="text-lg font-semibold mb-3">Usuarios</h2>
+    <div id="admin-users-container" class="overflow-x-auto">
+      <p class="text-sm text-gray-500">Cargando usuarios...</p>
+    </div>
+  </section>
+
+  <section class="bg-white border rounded-lg p-4">
+    <h2 class="text-lg font-semibold mb-3">Órdenes</h2>
+    <div id="admin-orders-container" class="overflow-x-auto">
+      <p class="text-sm text-gray-500">Cargando órdenes...</p>
+    </div>
+  </section>
+</div>
+
+<script>
+  async function loadDashboardStats() {
+    try {
+      const res = await authFetch('/api/v1/admin/dashboard');
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, 'No se pudo cargar el dashboard');
+        showToast(msg, true);
+        return;
+      }
+      const data = await res.json();
+      document.getElementById('stat-users').textContent = data.total_users ?? 0;
+      document.getElementById('stat-products').textContent = data.total_products ?? 0;
+      document.getElementById('stat-orders').textContent = data.total_orders ?? 0;
+      document.getElementById('stat-revenue').textContent = `$${Number(data.total_revenue || 0).toFixed(2)}`;
+      document.getElementById('stat-low-stock').textContent = data.low_stock_products ?? 0;
+    } catch {
+      showToast('Error de conexión al cargar métricas', true);
+    }
+  }
+
+  async function loadAdminUsers() {
+    const container = document.getElementById('admin-users-container');
+    try {
+      const res = await authFetch('/api/v1/admin/users');
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, 'No se pudieron cargar los usuarios');
+        container.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(msg)}</p>`;
+        return;
+      }
+      const users = await res.json();
+      const list = Array.isArray(users) ? users : [];
+      if (list.length === 0) {
+        container.innerHTML = '<p class="text-sm text-gray-500">No hay usuarios registrados.</p>';
+        return;
+      }
+
+      const rows = list.map((u) => {
+        const nextRole = u.role === 'admin' ? 'user' : 'admin';
+        const statusBadge = u.active
+          ? '<span class="text-xs px-2 py-0.5 rounded bg-green-100 text-green-800">Activo</span>'
+          : '<span class="text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700">Inactivo</span>';
+
+        return `
+          <tr class="border-b">
+            <td class="py-2 pr-3">${u.id}</td>
+            <td class="py-2 pr-3 font-medium">${escapeHtml(u.name)}</td>
+            <td class="py-2 pr-3">${escapeHtml(u.email)}</td>
+            <td class="py-2 pr-3">${escapeHtml(u.role)}</td>
+            <td class="py-2 pr-3">${statusBadge}</td>
+            <td class="py-2 flex flex-wrap gap-2">
+              <button type="button" onclick="changeUserRole(${u.id}, '${nextRole}')" class="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200">
+                Hacer ${nextRole}
+              </button>
+              ${
+                u.active
+                  ? `<button type="button" onclick="deactivateUser(${u.id})" class="text-xs px-2 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200">Desactivar</button>`
+                  : ''
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b text-gray-500">
+              <th class="py-2 pr-3">ID</th>
+              <th class="py-2 pr-3">Nombre</th>
+              <th class="py-2 pr-3">Correo</th>
+              <th class="py-2 pr-3">Rol</th>
+              <th class="py-2 pr-3">Estado</th>
+              <th class="py-2">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    } catch {
+      container.innerHTML = '<p class="text-sm text-red-600">Error de conexión al cargar usuarios.</p>';
+      showToast('Error de conexión al cargar usuarios', true);
+    }
+  }
+
+  async function loadAdminOrders() {
+    const container = document.getElementById('admin-orders-container');
+    try {
+      const res = await authFetch('/api/v1/admin/orders');
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, 'No se pudieron cargar las órdenes');
+        container.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(msg)}</p>`;
+        return;
+      }
+      const orders = await res.json();
+      const list = Array.isArray(orders) ? orders : [];
+      if (list.length === 0) {
+        container.innerHTML = '<p class="text-sm text-gray-500">No hay órdenes registradas.</p>';
+        return;
+      }
+
+      const rows = list.map((o) => `
+        <tr class="border-b">
+          <td class="py-2 pr-3">#${o.id}</td>
+          <td class="py-2 pr-3">${escapeHtml(o.user_email)}</td>
+          <td class="py-2 pr-3"><span class="text-xs px-2 py-0.5 rounded bg-gray-100">${escapeHtml(o.status)}</span></td>
+          <td class="py-2 pr-3 font-medium">$${Number(o.total).toFixed(2)}</td>
+          <td class="py-2 pr-3">${escapeHtml(o.shipping_address)}</td>
+        </tr>
+      `).join('');
+
+      container.innerHTML = `
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b text-gray-500">
+              <th class="py-2 pr-3">Orden</th>
+              <th class="py-2 pr-3">Cliente</th>
+              <th class="py-2 pr-3">Estado</th>
+              <th class="py-2 pr-3">Total</th>
+              <th class="py-2 pr-3">Envío</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    } catch {
+      container.innerHTML = '<p class="text-sm text-red-600">Error de conexión al cargar órdenes.</p>';
+      showToast('Error de conexión al cargar órdenes', true);
+    }
+  }
+
+  async function changeUserRole(userId, role) {
+    try {
+      const res = await authFetch(`/api/v1/admin/users/${userId}/role`, {
+        method: 'PUT',
+        body: JSON.stringify({ role }),
+      });
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, 'No se pudo cambiar el rol');
+        showToast(msg, true);
+        return;
+      }
+      showToast('Rol actualizado');
+      await loadAdminUsers();
+    } catch {
+      showToast('Error de conexión al cambiar rol', true);
+    }
+  }
+
+  async function deactivateUser(userId) {
+    if (!confirm('¿Seguro que deseas desactivar este usuario?')) return;
+    try {
+      const res = await authFetch(`/api/v1/admin/users/${userId}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const msg = await readErrorMessage(res, 'No se pudo desactivar el usuario');
+        showToast(msg, true);
+        return;
+      }
+      showToast('Usuario desactivado');
+      await Promise.all([loadDashboardStats(), loadAdminUsers()]);
+    } catch {
+      showToast('Error de conexión al desactivar usuario', true);
+    }
+  }
+
+  async function loadAdminPanel() {
+    const user = getUser();
+    const guard = document.getElementById('admin-guard');
+    const content = document.getElementById('admin-content');
+
+    if (!getAccessToken() || !user || user.role !== 'admin') {
+      if (guard) guard.classList.remove('hidden');
+      if (content) content.classList.add('hidden');
+      return;
+    }
+
+    if (guard) guard.classList.add('hidden');
+    if (content) content.classList.remove('hidden');
+
+    await Promise.all([loadDashboardStats(), loadAdminUsers(), loadAdminOrders()]);
+  }
+
+  document.addEventListener('DOMContentLoaded', loadAdminPanel);
+</script>
+{{end}}
