@@ -37,26 +37,38 @@ function clearAuth() {
   updateNavUser();
 }
 
+let refrescoEnCurso = null;
+
 async function refreshAccessToken() {
+  if (refrescoEnCurso) {
+    return refrescoEnCurso;
+  }
+
   const refreshToken = getRefreshToken();
   if (!refreshToken) return false;
 
-  try {
-    const res = await fetch('/api/v1/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-    if (!res.ok) {
-      clearAuth();
+  refrescoEnCurso = (async () => {
+    try {
+      const res = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!res.ok) {
+        clearAuth();
+        return false;
+      }
+      const data = await res.json();
+      setAuth(data);
+      return true;
+    } catch {
       return false;
+    } finally {
+      refrescoEnCurso = null;
     }
-    const data = await res.json();
-    setAuth(data);
-    return true;
-  } catch {
-    return false;
-  }
+  })();
+
+  return refrescoEnCurso;
 }
 
 async function authFetch(url, opts = {}) {
@@ -87,12 +99,8 @@ async function logoutUser() {
   const refreshToken = getRefreshToken();
   if (token) {
     try {
-      await fetch('/api/v1/auth/logout', {
+      await authFetch('/api/v1/auth/logout', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
     } catch {
@@ -107,6 +115,7 @@ function updateNavUser() {
   const navUser = document.getElementById('nav-user');
   const logoutBtn = document.getElementById('btn-logout');
   const guestLinks = document.getElementById('nav-guest');
+  const adminLink = document.getElementById('nav-admin-link');
   const user = getUser();
 
   if (!navUser) return;
@@ -116,11 +125,19 @@ function updateNavUser() {
     navUser.classList.remove('hidden');
     if (logoutBtn) logoutBtn.classList.remove('hidden');
     if (guestLinks) guestLinks.classList.add('hidden');
+    if (adminLink) {
+      if (user.role === 'admin') {
+        adminLink.classList.remove('hidden');
+      } else {
+        adminLink.classList.add('hidden');
+      }
+    }
   } else {
     navUser.textContent = '';
     navUser.classList.add('hidden');
     if (logoutBtn) logoutBtn.classList.add('hidden');
     if (guestLinks) guestLinks.classList.remove('hidden');
+    if (adminLink) adminLink.classList.add('hidden');
   }
 }
 

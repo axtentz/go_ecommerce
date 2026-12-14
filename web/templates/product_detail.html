@@ -22,15 +22,35 @@
 
   <div class="flex items-center gap-3">
     <label for="qty" class="text-sm font-medium">Cantidad:</label>
-    <button type="button" onclick="cambiarCantidad(-1)" class="px-2.5 py-1.5 bg-gray-200 rounded hover:bg-gray-300 text-sm font-bold">-</button>
-    <input id="qty" type="number" value="1" min="1" max="{{.Product.Stock}}" class="w-20 border rounded px-3 py-1.5 text-sm text-center">
-    <button type="button" onclick="cambiarCantidad(1)" class="px-2.5 py-1.5 bg-gray-200 rounded hover:bg-gray-300 text-sm font-bold">+</button>
+    <button
+      type="button"
+      onclick="cambiarCantidad(-1)"
+      {{if eq .Product.Stock 0}}disabled{{end}}
+      class="px-2.5 py-1.5 bg-gray-200 rounded hover:bg-gray-300 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+    >-</button>
+    <input
+      id="qty"
+      type="number"
+      step="1"
+      value="{{if eq .Product.Stock 0}}0{{else}}1{{end}}"
+      min="{{if eq .Product.Stock 0}}0{{else}}1{{end}}"
+      max="{{.Product.Stock}}"
+      {{if eq .Product.Stock 0}}disabled{{end}}
+      class="w-20 border rounded px-3 py-1.5 text-sm text-center disabled:bg-gray-100"
+    >
+    <button
+      type="button"
+      onclick="cambiarCantidad(1)"
+      {{if eq .Product.Stock 0}}disabled{{end}}
+      class="px-2.5 py-1.5 bg-gray-200 rounded hover:bg-gray-300 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+    >+</button>
     <button
       type="button"
       onclick="addToCart({{.Product.ID}}, Number(document.getElementById('qty').value))"
-      class="bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700"
+      {{if eq .Product.Stock 0}}disabled{{end}}
+      class="bg-blue-600 text-white text-sm px-4 py-2 rounded hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
     >
-      Agregar al carrito
+      {{if eq .Product.Stock 0}}Sin stock{{else}}Agregar al carrito{{end}}
     </button>
   </div>
 </div>

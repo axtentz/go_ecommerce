@@ -32,8 +32,13 @@
           <span class="font-bold text-gray-900">${{printf "%.2f" .Precio}}</span>
           <span class="text-xs text-gray-500 ml-1">Stock: {{.Stock}}</span>
         </div>
-        <button type="button" onclick="addToCart({{.ID}}, 1)" class="bg-blue-600 text-white text-sm px-3 py-1.5 rounded hover:bg-blue-700">
-          Agregar
+        <button
+          type="button"
+          onclick="addToCart({{.ID}}, 1)"
+          {{if eq .Stock 0}}disabled{{end}}
+          class="bg-blue-600 text-white text-sm px-3 py-1.5 rounded hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+        >
+          {{if eq .Stock 0}}Sin stock{{else}}Agregar{{end}}
         </button>
       </div>
     </div>
