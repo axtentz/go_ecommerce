@@ -8,11 +8,20 @@ import (
 	"github.com/axtentz/go_ecommerce/pkg/utils"
 )
 
-type Servicio struct {
-	repo *Repositorio
+// RepositorioOrdenes define las operaciones de persistencia que necesita el servicio de órdenes.
+type RepositorioOrdenes interface {
+	CrearDesdeCarrito(ctx context.Context, usuarioID int64, direccionEnvio string) (*Orden, error)
+	ListarPorUsuario(ctx context.Context, usuarioID int64) ([]Orden, error)
+	ObtenerPorID(ctx context.Context, ordenID int64) (*Orden, error)
+	Cancelar(ctx context.Context, ordenID int64) error
+	ActualizarEstado(ctx context.Context, ordenID int64, estadoActual, nuevoEstado EstadoOrden) error
 }
 
-func NuevoServicio(repo *Repositorio) *Servicio {
+type Servicio struct {
+	repo RepositorioOrdenes
+}
+
+func NuevoServicio(repo RepositorioOrdenes) *Servicio {
 	return &Servicio{repo: repo}
 }
 
@@ -73,7 +82,7 @@ func (s *Servicio) ActualizarEstado(ctx context.Context, ordenID int64, estado s
 			return nil, err
 		}
 	} else {
-		if err := s.repo.ActualizarEstado(ctx, ordenID, siguiente); err != nil {
+		if err := s.repo.ActualizarEstado(ctx, ordenID, orden.Estado, siguiente); err != nil {
 			return nil, err
 		}
 	}

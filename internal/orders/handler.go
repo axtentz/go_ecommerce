@@ -1,7 +1,6 @@
 package orders
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -46,7 +45,7 @@ func (h *Handler) crearOrden(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var sol SolicitudCrearOrden
-	if err := json.NewDecoder(r.Body).Decode(&sol); err != nil {
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo de solicitud inválido")
 		return
 	}
@@ -130,7 +129,7 @@ func (h *Handler) actualizarEstado(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var sol SolicitudActualizarEstado
-	if err := json.NewDecoder(r.Body).Decode(&sol); err != nil {
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo de solicitud inválido")
 		return
 	}

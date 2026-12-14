@@ -50,17 +50,18 @@ func (r *Repositorio) ObtenerCarrito(ctx context.Context, usuarioID int64) (*Car
 		); err != nil {
 			return nil, err
 		}
-		// Redondeamos a 2 decimales para evitar imprecisiones con float64
-		item.Subtotal = redondearDinero(item.PrecioUnitario * float64(item.Cantidad))
+		// Sumamos sin redondear para coincidir con el cálculo del total en órdenes
+		subtotal := item.PrecioUnitario * float64(item.Cantidad)
+		item.Subtotal = redondearDosDecimales(subtotal)
 		carrito.Items = append(carrito.Items, item)
-		carrito.Total += item.Subtotal
+		carrito.Total += subtotal
 		carrito.CantidadItems += item.Cantidad
 	}
 	if err := filas.Err(); err != nil {
 		return nil, err
 	}
 
-	carrito.Total = redondearDinero(carrito.Total)
+	carrito.Total = redondearDosDecimales(carrito.Total)
 	return carrito, nil
 }
 
@@ -172,6 +173,6 @@ func (r *Repositorio) Vaciar(ctx context.Context, usuarioID int64) error {
 	return err
 }
 
-func redondearDinero(valor float64) float64 {
+func redondearDosDecimales(valor float64) float64 {
 	return math.Round(valor*100) / 100
 }

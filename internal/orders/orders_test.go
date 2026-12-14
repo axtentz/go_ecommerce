@@ -447,3 +447,115 @@ func TestHandlersHTTPOrdenes(t *testing.T) {
 		t.Fatalf("se esperaba stock devuelto a 3, llegó %d", stock)
 	}
 }
+
+func TestCancelarRestauraStockYNoSePuedeResucitarOrdenCancelada(t *testing.T) {
+	bd := prepararBDParaPrueba(t)
+	ctx := context.Background()
+
+	usuarioID := crearUsuarioPrueba(t, bd, "resucitar@ejemplo.com", "user")
+	catID := crearCategoriaPrueba(t, bd, "Accesorios")
+	p1 := crearProductoPrueba(t, bd, catID, "Cable USB-C", 15.00, 10)
+	p2 := crearProductoPrueba(t, bd, catID, "Cargador", 30.00, 5)
+
+	repo := NuevoRepositorio(bd)
+	srv := NuevoServicio(repo)
+
+	agregarAlCarritoPrueba(t, bd, usuarioID, p1, 3)
+	agregarAlCarritoPrueba(t, bd, usuarioID, p2, 2)
+	orden, err := srv.CrearOrden(ctx, usuarioID, "Calle Prueba 100")
+	if err != nil {
+		t.Fatalf("CrearOrden falló: %v", err)
+	}
+
+	if stock := obtenerStockProducto(t, bd, p1); stock != 7 {
+		t.Fatalf("se esperaba stock 7 para p1, llegó %d", stock)
+	}
+	if stock := obtenerStockProducto(t, bd, p2); stock != 3 {
+		t.Fatalf("se esperaba stock 3 para p2, llegó %d", stock)
+	}
+
+	// Cancelar debe restaurar el stock de todos los productos de la orden
+	cancelada, err := srv.CancelarOrden(ctx, usuarioID, "user", orden.ID)
+	if err != nil {
+		t.Fatalf("CancelarOrden falló: %v", err)
+	}
+	if cancelada.Estado != EstadoCancelada {
+		t.Fatalf("se esperaba estado %q, llegó %q", EstadoCancelada, cancelada.Estado)
+	}
+	if stock := obtenerStockProducto(t, bd, p1); stock != 10 {
+		t.Fatalf("se esperaba stock restaurado a 10 para p1, llegó %d", stock)
+	}
+	if stock := obtenerStockProducto(t, bd, p2); stock != 5 {
+		t.Fatalf("se esperaba stock restaurado a 5 para p2, llegó %d", stock)
+	}
+
+	// No se puede resucitar una orden cancelada mediante ActualizarEstado del servicio
+	for _, estado := range []EstadoOrden{EstadoPendiente, EstadoConfirmada, EstadoEnviada, EstadoEntregada} {
+		if _, err := srv.ActualizarEstado(ctx, orden.ID, string(estado)); !errors.Is(err, utils.ErrConflicto) {
+			t.Fatalf("se esperaba ErrConflicto al intentar pasar de cancelada a %q, llegó %v", estado, err)
+		}
+	}
+
+	// Tampoco se puede resucitar si el repositorio recibe el estado previo desactualizado (protección TOCTOU)
+	if err := repo.ActualizarEstado(ctx, orden.ID, EstadoPendiente, EstadoConfirmada); !errors.Is(err, utils.ErrConflicto) {
+		t.Fatalf("se esperaba ErrConflicto en repo.ActualizarEstado por estado previo obsoleto, llegó %v", err)
+	}
+
+	actual, err := srv.ObtenerOrdenPorID(ctx, usuarioID, "user", orden.ID)
+	if err != nil {
+		t.Fatalf("ObtenerOrdenPorID falló: %v", err)
+	}
+	if actual.Estado != EstadoCancelada {
+		t.Fatalf("la orden debía seguir en estado %q, llegó %q", EstadoCancelada, actual.Estado)
+	}
+}
+
+func TestAdminActualizarEstadoACanceladaRestauraStock(t *testing.T) {
+	bd := prepararBDParaPrueba(t)
+	ctx := context.Background()
+
+	usuarioID := crearUsuarioPrueba(t, bd, "admincancel@ejemplo.com", "user")
+	catID := crearCategoriaPrueba(t, bd, "Almacenamiento")
+	p1 := crearProductoPrueba(t, bd, catID, "NVMe 1TB", 110.00, 4)
+
+	repo := NuevoRepositorio(bd)
+	srv := NuevoServicio(repo)
+
+	agregarAlCarritoPrueba(t, bd, usuarioID, p1, 3)
+	orden, err := srv.CrearOrden(ctx, usuarioID, "Av. Patria 500")
+	if err != nil {
+		t.Fatalf("CrearOrden falló: %v", err)
+	}
+	if stock := obtenerStockProducto(t, bd, p1); stock != 1 {
+		t.Fatalf("se esperaba stock 1 tras crear orden, llegó %d", stock)
+	}
+
+	// Admin pasa la orden a confirmada
+	confirmada, err := srv.ActualizarEstado(ctx, orden.ID, string(EstadoConfirmada))
+	if err != nil {
+		t.Fatalf("ActualizarEstado a confirmada falló: %v", err)
+	}
+	if confirmada.Estado != EstadoConfirmada {
+		t.Fatalf("se esperaba estado %q, llegó %q", EstadoConfirmada, confirmada.Estado)
+	}
+
+	// Admin cancela la orden mediante ActualizarEstado(..., EstadoCancelada) y debe restaurarse el stock
+	cancelada, err := srv.ActualizarEstado(ctx, orden.ID, string(EstadoCancelada))
+	if err != nil {
+		t.Fatalf("ActualizarEstado a cancelada falló: %v", err)
+	}
+	if cancelada.Estado != EstadoCancelada {
+		t.Fatalf("se esperaba estado %q, llegó %q", EstadoCancelada, cancelada.Estado)
+	}
+	if stock := obtenerStockProducto(t, bd, p1); stock != 4 {
+		t.Fatalf("se esperaba stock restaurado a 4, llegó %d", stock)
+	}
+
+	// Repetir cancelación por admin no debe duplicar el stock y debe devolver ErrConflicto
+	if _, err := srv.ActualizarEstado(ctx, orden.ID, string(EstadoCancelada)); !errors.Is(err, utils.ErrConflicto) {
+		t.Fatalf("se esperaba ErrConflicto al cancelar por segunda vez, llegó %v", err)
+	}
+	if stock := obtenerStockProducto(t, bd, p1); stock != 4 {
+		t.Fatalf("el stock no debía cambiar tras segundo intento de cancelación, llegó %d", stock)
+	}
+}

@@ -1,7 +1,6 @@
 package cart
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -53,13 +52,13 @@ func (h *Handler) agregarItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req SolicitudAgregarItem
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var sol SolicitudAgregarItem
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo de solicitud inválido")
 		return
 	}
 
-	carrito, err := h.servicio.AgregarItem(r.Context(), usuarioID, req)
+	carrito, err := h.servicio.AgregarItem(r.Context(), usuarioID, sol)
 	if err != nil {
 		escribirErrorDominio(w, err)
 		return
@@ -79,13 +78,13 @@ func (h *Handler) actualizarItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req SolicitudActualizarItem
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var sol SolicitudActualizarItem
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo de solicitud inválido")
 		return
 	}
 
-	carrito, err := h.servicio.ActualizarCantidad(r.Context(), usuarioID, itemID, req)
+	carrito, err := h.servicio.ActualizarCantidad(r.Context(), usuarioID, itemID, sol)
 	if err != nil {
 		escribirErrorDominio(w, err)
 		return

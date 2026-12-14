@@ -260,12 +260,21 @@ func (r *Repositorio) Cancelar(ctx context.Context, ordenID int64) error {
 			return fmt.Errorf("%w: no se puede cancelar una orden en estado %q", utils.ErrConflicto, estado)
 		}
 
-		if _, err := tx.ExecContext(ctx, `
+		// Condición atómica para evitar doble devolución de stock ante cancelaciones concurrentes
+		res, err := tx.ExecContext(ctx, `
 			UPDATE orders
 			SET status = ?, updated_at = CURRENT_TIMESTAMP
-			WHERE id = ?
-		`, string(EstadoCancelada), ordenID); err != nil {
+			WHERE id = ? AND status IN ('pending', 'confirmed')
+		`, string(EstadoCancelada), ordenID)
+		if err != nil {
 			return fmt.Errorf("actualizar orden a cancelada: %w", err)
+		}
+		afectadas, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("verificar orden cancelada: %w", err)
+		}
+		if afectadas != 1 {
+			return fmt.Errorf("%w: la orden ya no se puede cancelar", utils.ErrConflicto)
 		}
 
 		filas, err := tx.QueryContext(ctx, `
@@ -310,24 +319,40 @@ func (r *Repositorio) Cancelar(ctx context.Context, ordenID int64) error {
 	})
 }
 
-func (r *Repositorio) ActualizarEstado(ctx context.Context, ordenID int64, estado EstadoOrden) error {
-	res, err := r.bd.ExecContext(ctx, `
-		UPDATE orders
-		SET status = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-	`, string(estado), ordenID)
-	if err != nil {
-		return fmt.Errorf("actualizar estado de orden: %w", err)
+func (r *Repositorio) ActualizarEstado(ctx context.Context, ordenID int64, estadoActual, nuevoEstado EstadoOrden) error {
+	if !estadoActual.PuedePasarA(nuevoEstado) {
+		return fmt.Errorf("%w: no se puede pasar de %q a %q", utils.ErrConflicto, estadoActual, nuevoEstado)
 	}
 
-	afectadas, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("verificar filas actualizadas: %w", err)
-	}
-	if afectadas == 0 {
-		return fmt.Errorf("%w: orden no encontrada", utils.ErrNoEncontrado)
-	}
-	return nil
+	return database.ConTransaccion(ctx, r.bd, func(tx *sql.Tx) error {
+		var existe int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM orders WHERE id = ?`, ordenID).Scan(&existe)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: orden no encontrada", utils.ErrNoEncontrado)
+		}
+		if err != nil {
+			return fmt.Errorf("consultar orden: %w", err)
+		}
+
+		// Validamos el estado actual en el WHERE para evitar pisar cambios concurrentes
+		res, err := tx.ExecContext(ctx, `
+			UPDATE orders
+			SET status = ?, updated_at = CURRENT_TIMESTAMP
+			WHERE id = ? AND status = ?
+		`, string(nuevoEstado), ordenID, string(estadoActual))
+		if err != nil {
+			return fmt.Errorf("actualizar estado de orden: %w", err)
+		}
+
+		afectadas, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("verificar filas actualizadas: %w", err)
+		}
+		if afectadas != 1 {
+			return fmt.Errorf("%w: el estado de la orden cambió concurrentemente", utils.ErrConflicto)
+		}
+		return nil
+	})
 }
 
 func (r *Repositorio) obtenerItemsOrden(ctx context.Context, ordenID int64) ([]ItemOrden, error) {

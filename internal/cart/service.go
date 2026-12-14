@@ -7,11 +7,20 @@ import (
 	"github.com/axtentz/go_ecommerce/pkg/utils"
 )
 
-type Servicio struct {
-	repo *Repositorio
+// RepositorioCarrito define las operaciones de persistencia que necesita el servicio de carrito.
+type RepositorioCarrito interface {
+	ObtenerCarrito(ctx context.Context, usuarioID int64) (*Carrito, error)
+	AgregarOIncrementarItem(ctx context.Context, usuarioID, productoID int64, cantidad int) error
+	ActualizarCantidadItem(ctx context.Context, usuarioID, itemID int64, cantidad int) error
+	EliminarItem(ctx context.Context, usuarioID, itemID int64) error
+	Vaciar(ctx context.Context, usuarioID int64) error
 }
 
-func NuevoServicio(repo *Repositorio) *Servicio {
+type Servicio struct {
+	repo RepositorioCarrito
+}
+
+func NuevoServicio(repo RepositorioCarrito) *Servicio {
 	return &Servicio{repo: repo}
 }
 

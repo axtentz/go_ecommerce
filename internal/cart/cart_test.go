@@ -314,3 +314,42 @@ func TestHandlerEndpoints(t *testing.T) {
 		t.Fatalf("se esperaba 200, se obtuvo %d", rec.Code)
 	}
 }
+
+func TestObtenerCarritoRedondeoTotal(t *testing.T) {
+	bd := prepararBDPrueba(t)
+	usuarioID, _, _, _, _ := cargarDatosPrueba(t, bd)
+
+	var catID int64
+	if err := bd.QueryRow(`SELECT id FROM categories LIMIT 1`).Scan(&catID); err != nil {
+		t.Fatalf("consultar categoría: %v", err)
+	}
+
+	// Dos productos con 3 decimales: 0.335 + 0.335 = 0.67 (si se redondeara cada item antes daría 0.68)
+	res1, err := bd.Exec(`INSERT INTO products (category_id, name, price, stock, image_url, active) VALUES (?, 'P1', 0.335, 10, '', 1)`, catID)
+	if err != nil {
+		t.Fatalf("insertar p1: %v", err)
+	}
+	p1, _ := res1.LastInsertId()
+
+	res2, err := bd.Exec(`INSERT INTO products (category_id, name, price, stock, image_url, active) VALUES (?, 'P2', 0.335, 10, '', 1)`, catID)
+	if err != nil {
+		t.Fatalf("insertar p2: %v", err)
+	}
+	p2, _ := res2.LastInsertId()
+
+	repo := NuevoRepositorio(bd)
+	srv := NuevoServicio(repo)
+	ctx := context.Background()
+
+	if _, err := srv.AgregarItem(ctx, usuarioID, SolicitudAgregarItem{ProductoID: p1, Cantidad: 1}); err != nil {
+		t.Fatalf("agregar p1: %v", err)
+	}
+	c, err := srv.AgregarItem(ctx, usuarioID, SolicitudAgregarItem{ProductoID: p2, Cantidad: 1})
+	if err != nil {
+		t.Fatalf("agregar p2: %v", err)
+	}
+
+	if c.Total != 0.67 {
+		t.Fatalf("se esperaba total redondeado al final 0.67, se obtuvo %.4f", c.Total)
+	}
+}
