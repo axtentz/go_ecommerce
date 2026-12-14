@@ -8,11 +8,21 @@ import (
 	"github.com/axtentz/go_ecommerce/pkg/utils"
 )
 
-type Servicio struct {
-	repo *Repositorio
+type RepositorioProductos interface {
+	ListarCategorias(ctx context.Context) ([]Categoria, error)
+	CrearCategoria(ctx context.Context, nombre, descripcion string) (*Categoria, error)
+	Listar(ctx context.Context, filtro FiltroProducto) (*PaginaProductos, error)
+	ObtenerPorID(ctx context.Context, id int64) (*Producto, error)
+	Crear(ctx context.Context, sol SolicitudCrearProducto) (*Producto, error)
+	Actualizar(ctx context.Context, id int64, sol SolicitudActualizarProducto) (*Producto, error)
+	EliminarLogico(ctx context.Context, id int64) error
 }
 
-func NuevoServicio(repo *Repositorio) *Servicio {
+type Servicio struct {
+	repo RepositorioProductos
+}
+
+func NuevoServicio(repo RepositorioProductos) *Servicio {
 	return &Servicio{repo: repo}
 }
 

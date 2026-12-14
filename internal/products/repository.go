@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/axtentz/go_ecommerce/pkg/database"
 	"github.com/axtentz/go_ecommerce/pkg/utils"
 )
 
@@ -88,8 +89,9 @@ func (r *Repositorio) Listar(ctx context.Context, filtro FiltroProducto) (*Pagin
 	argumentos := []any{}
 
 	if buscar := strings.TrimSpace(filtro.Buscar); buscar != "" {
-		condiciones = append(condiciones, "LOWER(p.name) LIKE LOWER(?)")
-		argumentos = append(argumentos, "%"+buscar+"%")
+		patron := "%" + buscar + "%"
+		condiciones = append(condiciones, "(LOWER(p.name) LIKE LOWER(?) OR LOWER(p.description) LIKE LOWER(?))")
+		argumentos = append(argumentos, patron, patron)
 	}
 	if filtro.CategoriaID > 0 {
 		condiciones = append(condiciones, "p.category_id = ?")
@@ -204,23 +206,28 @@ func (r *Repositorio) Actualizar(ctx context.Context, id int64, sol SolicitudAct
 }
 
 func (r *Repositorio) EliminarLogico(ctx context.Context, id int64) error {
-	res, err := r.bd.ExecContext(ctx, `
-		UPDATE products
-		SET active = 0, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND active = 1
-	`, id)
-	if err != nil {
-		return err
-	}
+	return database.ConTransaccion(ctx, r.bd, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE products
+			SET active = 0, updated_at = CURRENT_TIMESTAMP
+			WHERE id = ? AND active = 1
+		`, id)
+		if err != nil {
+			return err
+		}
 
-	afectadas, err := res.RowsAffected()
-	if err != nil {
+		afectadas, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if afectadas == 0 {
+			return fmt.Errorf("%w: producto no encontrado", utils.ErrNoEncontrado)
+		}
+
+		// Quitamos el producto eliminado de los carritos activos
+		_, err = tx.ExecContext(ctx, `DELETE FROM cart_items WHERE product_id = ?`, id)
 		return err
-	}
-	if afectadas == 0 {
-		return fmt.Errorf("%w: producto no encontrado", utils.ErrNoEncontrado)
-	}
-	return nil
+	})
 }
 
 func escanearProducto(escanear func(dest ...any) error) (*Producto, error) {

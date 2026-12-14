@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/axtentz/go_ecommerce/pkg/database"
 	"github.com/axtentz/go_ecommerce/pkg/utils"
 )
 
@@ -158,4 +159,33 @@ func (r *Repositorio) RevocarTokensUsuario(ctx context.Context, usuarioID int64)
 		usuarioID,
 	)
 	return err
+}
+
+func (r *Repositorio) RotarTokenRefresco(ctx context.Context, hashActual, nuevoHash string, usuarioID int64, expiraEn time.Time) error {
+	return database.ConTransaccion(ctx, r.bd, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(
+			ctx,
+			`UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ? AND revoked = 0`,
+			hashActual,
+		)
+		if err != nil {
+			return err
+		}
+		filas, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if filas != 1 {
+			return utils.ErrNoAutorizado
+		}
+
+		_, err = tx.ExecContext(
+			ctx,
+			`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)`,
+			usuarioID,
+			nuevoHash,
+			expiraEn.UTC(),
+		)
+		return err
+	})
 }

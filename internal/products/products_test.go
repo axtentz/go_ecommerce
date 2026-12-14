@@ -360,3 +360,76 @@ func TestRutasHandlerYPermisos(t *testing.T) {
 		t.Fatalf("se esperaba 404 para producto eliminado en GET /products/{id}, se obtuvo %d", rec.Code)
 	}
 }
+
+func TestBuscarPorDescripcionYEliminarLimpiaCarrito(t *testing.T) {
+	bd := prepararBDParaPrueba(t)
+	repo := NuevoRepositorio(bd)
+	servicio := NuevoServicio(repo)
+	ctx := context.Background()
+
+	cat, err := servicio.CrearCategoria(ctx, SolicitudCrearCategoria{Nombre: "Monitores"})
+	if err != nil {
+		t.Fatalf("crear categoría: %v", err)
+	}
+
+	prod1, err := servicio.CrearProducto(ctx, SolicitudCrearProducto{
+		CategoriaID: cat.ID,
+		Nombre:      "Monitor 27",
+		Descripcion: "Pantalla IPS antirreflejo 4K",
+		Precio:      350,
+		Stock:       6,
+	})
+	if err != nil {
+		t.Fatalf("crear prod1: %v", err)
+	}
+
+	prod2, err := servicio.CrearProducto(ctx, SolicitudCrearProducto{
+		CategoriaID: cat.ID,
+		Nombre:      "Soporte VESA",
+		Descripcion: "Brazo articulado de acero",
+		Precio:      45,
+		Stock:       12,
+	})
+	if err != nil {
+		t.Fatalf("crear prod2: %v", err)
+	}
+
+	// Búsqueda por coincidencia en description (sin coincidir en name)
+	pagina, err := servicio.ListarProductos(ctx, FiltroProducto{Buscar: "ANTIRREFLEJO"})
+	if err != nil {
+		t.Fatalf("listar por descripción: %v", err)
+	}
+	if pagina.Total != 1 || len(pagina.Items) != 1 || pagina.Items[0].ID != prod1.ID {
+		t.Fatalf("se esperaba encontrar prod1 por su descripción, se obtuvo %+v", pagina)
+	}
+
+	// Insertamos un usuario y ambos productos en cart_items
+	resUser, err := bd.Exec(`INSERT INTO users (name, email, password_hash, role, active) VALUES ('Cliente', 'cliente@test.com', 'hash', 'user', 1)`)
+	if err != nil {
+		t.Fatalf("insertar usuario de prueba: %v", err)
+	}
+	usuarioID, _ := resUser.LastInsertId()
+
+	if _, err := bd.Exec(`INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, 2), (?, ?, 1)`, usuarioID, prod1.ID, usuarioID, prod2.ID); err != nil {
+		t.Fatalf("insertar items en carrito: %v", err)
+	}
+
+	// Al eliminar lógicamente prod1 se deben limpiar sus filas de cart_items sin tocar prod2
+	if err := servicio.EliminarProducto(ctx, prod1.ID); err != nil {
+		t.Fatalf("eliminar prod1: %v", err)
+	}
+
+	var enCarritoProd1, enCarritoProd2 int
+	if err := bd.QueryRow(`SELECT COUNT(*) FROM cart_items WHERE product_id = ?`, prod1.ID).Scan(&enCarritoProd1); err != nil {
+		t.Fatalf("contar cart_items prod1: %v", err)
+	}
+	if err := bd.QueryRow(`SELECT COUNT(*) FROM cart_items WHERE product_id = ?`, prod2.ID).Scan(&enCarritoProd2); err != nil {
+		t.Fatalf("contar cart_items prod2: %v", err)
+	}
+	if enCarritoProd1 != 0 {
+		t.Errorf("se esperaban 0 filas en cart_items para prod1 eliminado, quedaron %d", enCarritoProd1)
+	}
+	if enCarritoProd2 != 1 {
+		t.Errorf("se esperaba 1 fila en cart_items para prod2 activo, quedaron %d", enCarritoProd2)
+	}
+}

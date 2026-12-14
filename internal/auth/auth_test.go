@@ -360,3 +360,110 @@ func TestHandlerRutas(t *testing.T) {
 		t.Errorf("se esperaba 401 en /refresh después de logout, llegó %d", rec.Code)
 	}
 }
+
+func TestRechazarClaveSoloEspacios(t *testing.T) {
+	_, _, servicio, _, _ := prepararAuthPrueba(t)
+	ctx := context.Background()
+
+	clavesInvalidas := []string{
+		"      ",
+		" \t\n   ",
+		"ñññññ", // 10 bytes pero solo 5 runas
+	}
+	for _, clave := range clavesInvalidas {
+		if _, err := servicio.Registrar(ctx, SolicitudRegistro{
+			Nombre: "Usuario",
+			Correo: "espacios@example.com",
+			Clave:  clave,
+		}); !errors.Is(err, utils.ErrValidacion) {
+			t.Errorf("se esperaba ErrValidacion en Registrar para clave %q, llegó %v", clave, err)
+		}
+
+		if err := servicio.AsegurarAdmin(ctx, "Admin", "admin-espacios@example.com", clave); !errors.Is(err, utils.ErrValidacion) {
+			t.Errorf("se esperaba ErrValidacion en AsegurarAdmin para clave %q, llegó %v", clave, err)
+		}
+	}
+
+	// 6 runas válidas deben aceptarse
+	if _, err := servicio.Registrar(ctx, SolicitudRegistro{
+		Nombre: "Usuario Runas",
+		Correo: "runas@example.com",
+		Clave:  "áéíóú1",
+	}); err != nil {
+		t.Fatalf("no se esperaba error con clave de 6 runas: %v", err)
+	}
+}
+
+func TestRechazarDobleRefresco(t *testing.T) {
+	bd, repo, servicio, _, router := prepararAuthPrueba(t)
+	ctx := context.Background()
+
+	respReg, err := servicio.Registrar(ctx, SolicitudRegistro{
+		Nombre: "Elena",
+		Correo: "elena@example.com",
+		Clave:  "password123",
+	})
+	if err != nil {
+		t.Fatalf("error registrando usuario: %v", err)
+	}
+
+	// Primer refresco vía servicio -> éxito
+	respRef, err := servicio.Refrescar(ctx, SolicitudRefresco{TokenRefresco: respReg.TokenRefresco})
+	if err != nil {
+		t.Fatalf("error en primer Refrescar: %v", err)
+	}
+
+	// Segundo refresco con el mismo token -> ErrNoAutorizado
+	if _, err := servicio.Refrescar(ctx, SolicitudRefresco{TokenRefresco: respReg.TokenRefresco}); !errors.Is(err, utils.ErrNoAutorizado) {
+		t.Errorf("se esperaba ErrNoAutorizado en segundo Refrescar, llegó %v", err)
+	}
+
+	// RotarTokenRefresco directo: la segunda rotación con el mismo hash falla y no inserta otro token
+	hashActual := utils.HashearToken(respRef.TokenRefresco)
+	_, nuevoHash1, err := utils.GenerarTokenRefresco()
+	if err != nil {
+		t.Fatalf("error generando nuevoHash1: %v", err)
+	}
+	_, nuevoHash2, err := utils.GenerarTokenRefresco()
+	if err != nil {
+		t.Fatalf("error generando nuevoHash2: %v", err)
+	}
+	expira := time.Now().UTC().Add(24 * time.Hour)
+
+	if err := repo.RotarTokenRefresco(ctx, hashActual, nuevoHash1, respReg.Usuario.ID, expira); err != nil {
+		t.Fatalf("error en primera rotación directa: %v", err)
+	}
+	if err := repo.RotarTokenRefresco(ctx, hashActual, nuevoHash2, respReg.Usuario.ID, expira); !errors.Is(err, utils.ErrNoAutorizado) {
+		t.Errorf("se esperaba ErrNoAutorizado en segunda rotación directa, llegó %v", err)
+	}
+
+	var conteoNuevo2 int
+	if err := bd.QueryRow(`SELECT COUNT(*) FROM refresh_tokens WHERE token_hash = ?`, nuevoHash2).Scan(&conteoNuevo2); err != nil {
+		t.Fatalf("error consultando refresh_tokens: %v", err)
+	}
+	if conteoNuevo2 != 0 {
+		t.Errorf("no debía insertarse nuevoHash2 tras rotación fallida, se encontraron %d filas", conteoNuevo2)
+	}
+
+	// Doble refresco por HTTP: primero 200, segundo 401
+	respLogin, err := servicio.IniciarSesion(ctx, SolicitudLogin{Correo: "elena@example.com", Clave: "password123"})
+	if err != nil {
+		t.Fatalf("error iniciando sesión: %v", err)
+	}
+
+	hacerRefresh := func(token string) int {
+		cuerpo, _ := json.Marshal(SolicitudRefresco{TokenRefresco: token})
+		req := httptest.NewRequest(http.MethodPost, "/refresh", bytes.NewReader(cuerpo))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := hacerRefresh(respLogin.TokenRefresco); code != http.StatusOK {
+		t.Fatalf("se esperaba 200 en primer POST /refresh, llegó %d", code)
+	}
+	if code := hacerRefresh(respLogin.TokenRefresco); code != http.StatusUnauthorized {
+		t.Errorf("se esperaba 401 en segundo POST /refresh con el mismo token, llegó %d", code)
+	}
+}

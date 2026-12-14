@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -35,7 +34,7 @@ func (h *Handler) RegistrarRutas(r chi.Router, mwAuth func(http.Handler) http.Ha
 
 func (h *Handler) Registrar(w http.ResponseWriter, r *http.Request) {
 	var sol SolicitudRegistro
-	if err := decodificarJSON(r, &sol); err != nil {
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo JSON inválido")
 		return
 	}
@@ -51,7 +50,7 @@ func (h *Handler) Registrar(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) IniciarSesion(w http.ResponseWriter, r *http.Request) {
 	var sol SolicitudLogin
-	if err := decodificarJSON(r, &sol); err != nil {
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo JSON inválido")
 		return
 	}
@@ -67,7 +66,7 @@ func (h *Handler) IniciarSesion(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Refrescar(w http.ResponseWriter, r *http.Request) {
 	var sol SolicitudRefresco
-	if err := decodificarJSON(r, &sol); err != nil {
+	if err := utils.LeerJSON(w, r, &sol); err != nil {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo JSON inválido")
 		return
 	}
@@ -90,7 +89,7 @@ func (h *Handler) CerrarSesion(w http.ResponseWriter, r *http.Request) {
 
 	var sol SolicitudLogout
 	// Permitimos cuerpo vacío en logout para revocar todas las sesiones del usuario
-	if err := decodificarJSON(r, &sol); err != nil && !errors.Is(err, io.EOF) {
+	if err := utils.LeerJSON(w, r, &sol); err != nil && !errors.Is(err, io.EOF) {
 		utils.EscribirError(w, http.StatusBadRequest, "cuerpo JSON inválido")
 		return
 	}
@@ -117,10 +116,6 @@ func (h *Handler) Perfil(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.EscribirJSON(w, http.StatusOK, usuario)
-}
-
-func decodificarJSON(r *http.Request, destino any) error {
-	return json.NewDecoder(r.Body).Decode(destino)
 }
 
 func escribirErrorServicio(w http.ResponseWriter, err error) {

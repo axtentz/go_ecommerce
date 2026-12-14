@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/axtentz/go_ecommerce/pkg/utils"
 )
@@ -17,8 +18,19 @@ const (
 	longitudMaxClave      = 72
 )
 
+type RepositorioAuth interface {
+	CrearUsuario(ctx context.Context, usuario *Usuario) error
+	BuscarUsuarioPorCorreo(ctx context.Context, correo string) (*Usuario, error)
+	BuscarUsuarioPorID(ctx context.Context, id int64) (*Usuario, error)
+	GuardarTokenRefresco(ctx context.Context, usuarioID int64, tokenHash string, expiraEn time.Time) error
+	BuscarTokenRefresco(ctx context.Context, tokenHash string) (*TokenRefresco, error)
+	RevocarTokenRefresco(ctx context.Context, tokenHash string) error
+	RevocarTokensUsuario(ctx context.Context, usuarioID int64) error
+	RotarTokenRefresco(ctx context.Context, hashActual, nuevoHash string, usuarioID int64, expiraEn time.Time) error
+}
+
 type Servicio struct {
-	repo         *Repositorio
+	repo         RepositorioAuth
 	secretoJWT   string
 	emisorJWT    string
 	audienciaJWT string
@@ -26,7 +38,7 @@ type Servicio struct {
 	ttlRefresco  time.Duration
 }
 
-func NuevoServicio(repo *Repositorio, secretoJWT, emisorJWT, audienciaJWT string) *Servicio {
+func NuevoServicio(repo RepositorioAuth, secretoJWT, emisorJWT, audienciaJWT string) *Servicio {
 	return &Servicio{
 		repo:         repo,
 		secretoJWT:   secretoJWT,
@@ -134,12 +146,21 @@ func (s *Servicio) Refrescar(ctx context.Context, sol SolicitudRefresco) (*Respu
 		return nil, fmt.Errorf("%w: la cuenta está inactiva", utils.ErrNoAutorizado)
 	}
 
-	// Rotamos el refresh token para que el anterior no pueda volver a usarse
-	if err := s.repo.RevocarTokenRefresco(ctx, tokenHash); err != nil {
+	tokenAcceso, tokenPlano, nuevoHash, expiraEn, err := s.prepararTokens(usuario)
+	if err != nil {
 		return nil, err
 	}
 
-	return s.emitirTokens(ctx, usuario)
+	// Rotamos el refresh token de forma atómica para que el anterior no pueda volver a usarse
+	if err := s.repo.RotarTokenRefresco(ctx, tokenHash, nuevoHash, usuario.ID, expiraEn); err != nil {
+		return nil, err
+	}
+
+	return &RespuestaToken{
+		TokenAcceso:   tokenAcceso,
+		TokenRefresco: tokenPlano,
+		Usuario:       *usuario,
+	}, nil
 }
 
 func (s *Servicio) CerrarSesion(ctx context.Context, usuarioID int64, sol SolicitudLogout) error {
@@ -212,7 +233,7 @@ func (s *Servicio) AsegurarAdmin(ctx context.Context, nombre, correo, clave stri
 	return nil
 }
 
-func (s *Servicio) emitirTokens(ctx context.Context, usuario *Usuario) (*RespuestaToken, error) {
+func (s *Servicio) prepararTokens(usuario *Usuario) (string, string, string, time.Time, error) {
 	tokenAcceso, err := utils.GenerarTokenAcceso(
 		usuario.ID,
 		usuario.Correo,
@@ -223,15 +244,24 @@ func (s *Servicio) emitirTokens(ctx context.Context, usuario *Usuario) (*Respues
 		s.ttlAcceso,
 	)
 	if err != nil {
-		return nil, err
+		return "", "", "", time.Time{}, err
 	}
 
 	tokenPlano, tokenHash, err := utils.GenerarTokenRefresco()
 	if err != nil {
-		return nil, err
+		return "", "", "", time.Time{}, err
 	}
 
 	expiraEn := time.Now().UTC().Add(s.ttlRefresco)
+	return tokenAcceso, tokenPlano, tokenHash, expiraEn, nil
+}
+
+func (s *Servicio) emitirTokens(ctx context.Context, usuario *Usuario) (*RespuestaToken, error) {
+	tokenAcceso, tokenPlano, tokenHash, expiraEn, err := s.prepararTokens(usuario)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := s.repo.GuardarTokenRefresco(ctx, usuario.ID, tokenHash, expiraEn); err != nil {
 		return nil, err
 	}
@@ -244,10 +274,13 @@ func (s *Servicio) emitirTokens(ctx context.Context, usuario *Usuario) (*Respues
 }
 
 func validarClave(clave string) error {
-	// Bcrypt trunca claves mayores a 72 bytes, así que limitamos el largo desde aquí
-	if len(clave) < longitudMinClave {
+	if strings.TrimSpace(clave) == "" {
+		return fmt.Errorf("%w: la contraseña es obligatoria", utils.ErrValidacion)
+	}
+	if utf8.RuneCountInString(clave) < longitudMinClave {
 		return fmt.Errorf("%w: la contraseña debe tener al menos %d caracteres", utils.ErrValidacion, longitudMinClave)
 	}
+	// Bcrypt trunca claves mayores a 72 bytes, así que limitamos el largo desde aquí
 	if len(clave) > longitudMaxClave {
 		return fmt.Errorf("%w: la contraseña no puede superar %d caracteres", utils.ErrValidacion, longitudMaxClave)
 	}
