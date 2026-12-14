@@ -2,6 +2,7 @@ package utils
 
 import (
 	"fmt"
+	"math"
 	"net/mail"
 	"strings"
 )
@@ -11,14 +12,15 @@ func ValidarCorreo(correo string) error {
 	if correo == "" {
 		return fmt.Errorf("%w: el correo es obligatorio", ErrValidacion)
 	}
-	if _, err := mail.ParseAddress(correo); err != nil {
+	addr, err := mail.ParseAddress(correo)
+	if err != nil || addr.Address != correo {
 		return fmt.Errorf("%w: formato de correo inválido", ErrValidacion)
 	}
 	return nil
 }
 
 func ValidarPrecio(precio float64) error {
-	if precio < 0 {
+	if math.IsNaN(precio) || math.IsInf(precio, 0) || precio < 0 {
 		return fmt.Errorf("%w: el precio no puede ser negativo", ErrValidacion)
 	}
 	return nil

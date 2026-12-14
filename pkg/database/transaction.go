@@ -10,6 +10,12 @@ func ConTransaccion(ctx context.Context, bd *sql.DB, fn func(*sql.Tx) error) err
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if p := recover(); p != nil {
+			_ = tx.Rollback()
+			panic(p)
+		}
+	}()
 	if err := fn(tx); err != nil {
 		_ = tx.Rollback()
 		return err

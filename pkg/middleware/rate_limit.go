@@ -27,6 +27,13 @@ func LimitePeticiones(peticionesPorMinuto int) func(http.Handler) http.Handler {
 
 			ahora := time.Now()
 			mu.Lock()
+			if len(clientes) > 200 {
+				for k, v := range clientes {
+					if ahora.After(v.reinicioEn) {
+						delete(clientes, k)
+					}
+				}
+			}
 			cubeta, existe := clientes[ip]
 			if !existe || ahora.After(cubeta.reinicioEn) {
 				cubeta = &cubetaCliente{conteo: 0, reinicioEn: ahora.Add(time.Minute)}

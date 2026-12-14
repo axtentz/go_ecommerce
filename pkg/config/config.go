@@ -19,6 +19,7 @@ type Config struct {
 	CarpetaMigraciones string
 	CarpetaPlantillas  string
 	CarpetaEstaticos   string
+	SecretoWebhook     string
 }
 
 func Cargar() (*Config, error) {
@@ -38,6 +39,7 @@ func Cargar() (*Config, error) {
 		CarpetaMigraciones: resolverRuta(raiz, obtenerEnv("MIGRATIONS_DIR", "./migrations")),
 		CarpetaPlantillas:  resolverRuta(raiz, obtenerEnv("TEMPLATES_DIR", "./web/templates")),
 		CarpetaEstaticos:   resolverRuta(raiz, obtenerEnv("STATIC_DIR", "./web/static")),
+		SecretoWebhook:     obtenerEnv("WEBHOOK_SECRET", "dev-webhook-secret"),
 	}, nil
 }
 

@@ -45,9 +45,13 @@ func ValidarTokenAcceso(tokenStr, secreto, emisor, audiencia string) (*DatosToke
 		jwt.WithValidMethods([]string{"HS256"}),
 		jwt.WithIssuer(emisor),
 		jwt.WithAudience(audiencia),
+		jwt.WithExpirationRequired(),
 	)
-	if err != nil || !token.Valid {
+	if err != nil {
 		return nil, fmt.Errorf("token inválido: %w", err)
+	}
+	if !token.Valid {
+		return nil, fmt.Errorf("token inválido")
 	}
 	return datos, nil
 }
